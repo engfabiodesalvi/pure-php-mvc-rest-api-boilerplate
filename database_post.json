@@ -1,0 +1,26 @@
+[
+    {
+       "user_id":5,
+       "username":"Mayke",
+       "user_email":"Mayke@gmail.com",
+       "user_status":1
+    },
+    {
+       "user_id":2,
+       "username":"John",
+       "user_email":"john@gmail.com",
+       "user_status":1
+    },
+    {
+       "user_id":3,
+       "username":"Mark",
+       "user_email":"mark@gmail.com",
+       "user_status":1
+    },
+    {
+       "user_id":5,
+       "username":"Jully",
+       "user_email":"Jully@gmail.com",
+       "user_status":0
+    }
+ ]
