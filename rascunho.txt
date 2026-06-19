@@ -1,0 +1,739 @@
+Projeto utilizando php puro, servidor do ambiente composer para visualizar o projeto.
+
+Estrutura de arquivos:
+-API
+|-Config
+|    |-Config.php
+|-Controller/API
+|           |-BaseController.php
+|           |-UserController.php
+|-Model
+|   |-Database.php
+|   |-UserModel.php
+|-database.json
+|-index.php
+|-readme.md
+
+Endpoints:
+- GET: http://localhost:8080/api/v1/user/list?limit=1
+    (retorna um número pré determinado de registros de usuário da base de dados do servidor)
+
+    Exemplo: Retorno de 1 registro.
+        [
+            {
+                "user_id": 1,
+                "username": "Bob",
+                "user_email": "bob@gmail.com",
+                "user_status": 0
+            }
+        ]    
+
+- POST: http://localhost:8080/api/v1/users/storage
+    (envia um número determinado de cadstros de novos usuários para serem adicinados na base de dados do servidor)
+    Exemplo:
+    - Campo Body no format json:
+        [
+            {
+            "user_id":5,
+            "username":"Mayke",
+            "user_email":"Mayke@gmail.com",
+            "user_status":1
+            },{
+            "user_id":5,
+            "username":"Samanta",
+            "user_email":"Samanta@gmail.com",
+            "user_status":1
+            },
+            {
+            "user_id":2,
+            "username":"John",
+            "user_email":"john@gmail.com",
+            "user_status":1
+            },
+            {
+            "user_id":3,
+            "username":"Mark",
+            "user_email":"mark@gmail.com",
+            "user_status":1
+            },
+            {
+            "user_id":6,
+            "username":"Jully",
+            "user_email":"Jully@gmail.com",
+            "user_status":0
+            },{
+            "user_id":7,
+            "username":"Poul",
+            "user_email":"Poul@gmail.com",
+            "user_status":0
+            }
+        ]  
+
+     Retorna o status de cada registro, se foi incluso ou não na base de dados do servidor.
+
+        {
+            "summary": {
+                "total_records": 6,
+                "successful_creations": 0,
+                "failed_records": 6
+            },
+            "processed_records": [
+                {
+                    "user_id": 5,
+                    "username": "Mayke",
+                    "user_email": "Mayke@gmail.com",
+                    "user_status": 1,
+                    "status": [
+                        "failed",
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS",
+                        "DUPLICATE_USER_ON_ENTRY"
+                    ],
+                    "message": [
+                        "O usuário com ID 5 já esta cadastrado",
+                        "Multiplos usuários com ID 5 na lista de entrada"
+                    ]
+                },
+                {
+                    "user_id": 5,
+                    "username": "Samanta",
+                    "user_email": "Samanta@gmail.com",
+                    "user_status": 1,
+                    "status": [
+                        "failed",
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS",
+                        "DUPLICATE_USER_ON_ENTRY"
+                    ],
+                    "message": [
+                        "O usuário com ID 5 já esta cadastrado",
+                        "Multiplos usuários com ID 5 na lista de entrada"
+                    ]
+                },
+                {
+                    "user_id": 2,
+                    "username": "John",
+                    "user_email": "john@gmail.com",
+                    "user_status": 1,
+                    "status": [
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS"
+                    ],
+                    "message": [
+                        "O usuário com ID 2 já esta cadastrado"
+                    ]
+                },
+                {
+                    "user_id": 3,
+                    "username": "Mark",
+                    "user_email": "mark@gmail.com",
+                    "user_status": 1,
+                    "status": [
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS"
+                    ],
+                    "message": [
+                        "O usuário com ID 3 já esta cadastrado"
+                    ]
+                },
+                {
+                    "user_id": 6,
+                    "username": "Jully",
+                    "user_email": "Jully@gmail.com",
+                    "user_status": 0,
+                    "status": [
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS"
+                    ],
+                    "message": [
+                        "O usuário com ID 6 já esta cadastrado"
+                    ]
+                },
+                {
+                    "user_id": 7,
+                    "username": "Poul",
+                    "user_email": "Poul@gmail.com",
+                    "user_status": 0,
+                    "status": [
+                        "failed"
+                    ],
+                    "error_code": [
+                        "USER_ALREADY_EXISTS"
+                    ],
+                    "message": [
+                        "O usuário com ID 7 já esta cadastrado"
+                    ]
+                }
+            ]
+        }     
+
+
+Código PHP:
+-----------------------------
+-> Config.php
+
+<?php
+define("ROOT_PATH", __DIR__ . "/../");
+
+define("DATABASE_FILE", ROOT_PATH . 'database.json');
+
+require_once ROOT_PATH . "/Controller/API/BaseController.php";
+
+require_once ROOT_PATH . "/Model/UserModel.php";
+
+-----------------------------
+-> BaseController.php
+
+<?php
+class BaseController
+{
+
+    // Enviar uma mensagem padrão quando houver uma chamada a um método não implementado
+    public function __call($name, $arguments)
+    {
+        
+        $this->sendOutput('', array('HTTP/1.1 404 Not Found'));
+        //throw new \Exception('Not implemented');
+    }
+
+    // Obter as query string params
+    protected function getStringParams() : array
+    {
+        // print_r($_SERVER);
+        // print_r($_SERVER['QUERY_STRING']);
+        
+
+        parse_str($_SERVER['QUERY_STRING'], $query);
+        return $query;
+    }
+
+    // Obter as query string params
+    protected function getBodyContent() : array
+    {
+        // print_r($_SERVER);
+        // print_r($_POST);
+        // print_r(file_get_contents('php://input'));  
+        // echo file_get_contents('php://input') . "\n";  
+
+        //  $contentTypeArry = explode("; ", $_SERVER['CONTENT_TYPE']);
+        // print_r($contentType);
+        $contentTypeArray = $this->getContentTypeArray();
+        $bodyContent = [];
+        
+        // Obtem o conteúdo json de body-content e o atribui a uma variável
+        if  ($contentTypeArray['mediaType'] === 'application/json') {
+            
+            $bodyContentRaw = file_get_contents('php://input');
+            // $bodyContentRaw = str_replace("'", '"', $bodyContentRaw);
+            // echo $bodyContentRaw ."\n";
+            // $bodyContent = json_decode($bodyContentRaw, true);
+            // echo $bodyContent ."\n";
+
+            // Validate first without wasting memory on decoding
+            if (json_validate($bodyContentRaw)) {
+                $bodyContent = json_decode($bodyContentRaw, true);
+                // Process your data safely here
+            } else {
+                // Handle invalid JSON payload gracefully
+                http_response_code(400);
+                echo json_encode(['error' => 'Invalid JSON structure provided']);
+            }            
+
+        }
+
+        // exit;
+                
+        return $bodyContent;
+    }    
+
+    // Passa content-type para array
+    protected function getContentTypeArray(): array
+    {
+        $contentType = $_SERVER['CONTENT_TYPE'];
+        $contentTypeArray = explode(";", $contentType);
+
+        $mediaType = trim(
+                        isset($contentTypeArray[0]) ? 
+                            $contentTypeArray[0] : 
+                            ""
+                    );
+        $boundary = trim(
+                        isset($contentTypeArray[1]) ? 
+                            explode("=", $contentTypeArray[1])[1] :
+                            ""
+                    );       
+
+        return [
+                'mediaType' => $mediaType,
+                'boundary' => $boundary
+            ];
+
+        // print_r($contentType);
+
+        // // Regex que separa o tipo de mídia e captura o valor do boundary
+        // $pattern = '/^([^;]+);\s*boundary=(?:"([^"]+)"|([^;\s]+))/';
+
+        // if (preg_match($pattern, trim($contentType), $contentTypeArray)) {
+        //     $mediaType = trim($contentTypeArray[1]); // multipart/form-data
+        //     $boundary = !empty($contentTypeArray[2]) ? $contentTypeArray[2] : $contentTypeArray[3]; // X-INSOMNIA-BOUNDARY
+
+        //     // echo "\nTipo: " . $mediaType . "\n";
+        //     // echo "Boundary: " . $boundary . "\n";
+        //     return [
+        //             'mediaType' => $mediaType,
+        //             'boundary' => $boundary
+        //         ];
+
+        // } else {
+        //     // echo "Formato inválido.";
+        //     return [];
+        // }
+        
+    }
+
+    // Função padrão para formatar o envio de mensagem
+    protected function sendOutput(mixed $data, $httpHeaders=array())
+    {
+        header_remove('Set-Cookie');
+
+        if (is_array($httpHeaders) && count($httpHeaders)) {
+            foreach ($httpHeaders as $httpHeader) {
+                header($httpHeader);
+            }
+        }
+
+        echo $data;
+    }
+}
+
+-----------------------------
+-> UserController.php
+
+<?php
+class UserController extends BaseController
+{
+        public function listAction()
+        {
+            // Definindo  tipo de dado das variáveis que estão dentro das estruturas de decisão
+            $erroDescription = '';
+            $responseData = '';
+            $errorHeader = '';
+
+            $requestMethod = $_SERVER["REQUEST_METHOD"];
+            $stringParamsArray = $this->getStringParams();
+
+            // print_r($requestMethod);
+            // exit;
+
+            if (strtoupper($requestMethod) == 'GET') {
+                try {
+                    $userModel = new UserModel();
+
+                    $intLimit = 10;
+                    if (isset($stringParamsArray['limit']) && $stringParamsArray['limit']) {
+                        $intLimit = $stringParamsArray['limit'];
+                    }
+
+                    $usersArray = $userModel->getUsers($intLimit);
+                    $responseData = json_encode($usersArray);
+                } catch (Error $e) {
+                    $erroDescriptin = $e->getMessage().'Something went wrong! Please contact technical support!';
+                    $errorHeader = 'HTTP/1.1 500 Internal Server Error';
+                }
+            } else {
+                $erroDescription = 'Method not supported';
+                $errorHeader = 'HTTP/1.1 422 Unprocessable Entity';
+            }
+
+            // send output
+            if (!$erroDescription) {
+                $this->sendOutput(
+                    $responseData,
+                    array('Content-Type: application/json', 'HTTP/1.1 200 OK')
+                );
+            } else {
+                $this->sendOutput(
+                    json_encode(
+                        array(
+                            'error' => $erroDescription,                            
+                        )
+                    ),
+                    array(
+                        'Content-Type: application/json',
+                        $errorHeader
+                    )
+                );
+            }
+        }
+
+        public function storageAction()
+        {
+            // Definindo  tipo de dado das variáveis que estão dentro das estruturas de decisão
+            $erroDescription = '';
+            $responseData = '';
+            $errorHeader = '';
+
+            $requestMethod = $_SERVER["REQUEST_METHOD"];
+            $bodyContent =  $this->getBodyContent();
+                            
+     
+
+            // echo json_encode($responseData);
+            
+            // Verifica se o método da requisição é POST
+            if (strtoupper($requestMethod) == 'POST') {
+                try {
+                    $userModel = new UserModel();
+
+                    $responseData = $userModel->storageUser($bodyContent);
+
+                    // echo json_encode($responseData);
+
+                    //$responseData = json_encode($usersArray);
+                } catch (Error $e) {
+                    $erroDescriptin = $e->getMessage().'Something went wrong! Please contact technical support!';
+                    $errorHeader = 'HTTP/1.1 500 Internal Server Error';
+                }                
+            } else {
+                $erroDescription = 'Method not supported';
+                $errorHeader = 'HTTP/1.1 422 Unprocessable Entity';
+            }
+
+            // send output
+            if (!$erroDescription) {
+                $this->sendOutput(
+                    is_string($responseData) ?
+                         $responseData :
+                         json_encode(
+                            $responseData,
+                            JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
+                            ),
+                    array('Content-Type: application/json', 'HTTP/1.1 207 Multi-Status')
+                );
+            } else {
+                $this->sendOutput(
+                    json_encode(
+                        array(
+                            'error' => $erroDescription,                            
+                        )
+                    ),
+                    array(
+                        'Content-Type: application/json',
+                        $errorHeader
+                    )
+                );
+            }            
+           
+        }
+}
+
+-----------------------------
+-> Database.php
+
+<?php
+class Database
+{
+
+    public function selectUsers(int $limit) : array
+    {
+        try {
+            $users = json_decode(
+                file_get_contents(
+                    DATABASE_FILE
+                ),
+                true
+            );
+            $users = array_slice(
+                $users,
+                0,
+                $limit
+            );
+            return $users;
+        } catch(Exception $e) {
+            throw New Exception(
+                $e->getMessage()
+            );
+        }
+        return false;
+        
+    }
+
+    public function insertUsers(array $newUsers) : array
+    {
+        try {
+            $users = json_decode(
+                file_get_contents(
+                    DATABASE_FILE
+                ),
+                true
+            );
+                        
+            // $jsonString = json_encode($newUsers, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+            // echo "insertUsers" . $jsonString . "\n";
+
+            // foreach ($users as $indUser => $user) {
+            //     // echo $indUser . "\n";
+            //     foreach ($newUsers as $indNewUser => $newUser) {
+            //         // echo $indNewUser . "\n";
+            //         if ($user['id'] === $newUser['id']) {
+            //             array_splice($newUsers, $indNewUser, 1);
+            //             echo $indNewUser . "\n";
+            //             // break;
+            //         }
+            //     }
+            // }
+
+            // 1. Filter out the duplicates from $newUsers (from our previous step)
+            // $existingIds = array_column($users, 'user_id');
+            // $filteredNewUsers = array_filter($newUsers, function($item) use ($existingIds) {
+            //     return !in_array($item['user_id'], $existingIds);
+            // });
+
+            // 2. Concatenate the original array with the clean unique new items
+            // $finalStorage = [...$users, ...$filteredNewUsers];
+
+
+            
+
+
+
+            // 1. Extract IDs from existing users
+            $existingIds = array_column($users, 'user_id');
+            $existingNewIds = array_column($newUsers, 'user_id');
+            // 2. Track unique IDs inside the new batch to prevent internal duplicates
+            $seenNewIds = [];
+
+            $seenNew = [];
+            $duplicateUser = [];
+            
+            
+            $filteredNewUsers = array_filter($newUsers, function($item) use ($existingIds, &$existingNewIds, &$seenNewIds, &$seenNew, &$duplicateUser) {
+                $currentId = $item['user_id'];
+
+                $itemTemp = $item; 
+                
+                $failed = false;
+
+                // Check A: Is it already in the database/existing array?
+                if (in_array($currentId, $existingIds)) {
+                    $itemTemp['status'][] = 'failed';
+                    $itemTemp['error_code'][] = 'USER_ALREADY_EXISTS';
+                    $itemTemp['message'][] = "O usuário com ID $currentId já esta cadastrado";
+                    
+                    $failed = true; // Duplicate found, remove it
+                }
+
+                // Check B: Is it a duplicate inside the incoming $newUsers batch itself?
+                //  if (in_array($currentId, $seenNewIds)) {
+                if (count(array_keys($existingNewIds, $currentId)) > 1) {
+                    $itemTemp['status'][] = 'failed';
+                    $itemTemp['error_code'][] = 'DUPLICATE_USER_ON_ENTRY';
+                    $itemTemp['message'][] = "Multiplos usuários com ID $currentId na lista de entrada";                    
+                    $failed = true; // Internal duplicate found, remove it
+                }
+
+
+                if ($failed == true) {
+                    $duplicateUser[] = $itemTemp;
+                    return false;
+                }
+
+
+                // If it passes both checks, log it as seen and keep it
+                $seenNewIds[] = $currentId;
+                $seenNew['status'] = "success";
+                $seenNew['message'] = "Usuário criado com sucesso.";
+                $seenNew[] = $itemTemp;
+                return true;
+            });
+
+            // 3. Reset array keys safely
+            $filteredNewUsers = array_values($filteredNewUsers);
+
+            $jsonString = json_encode($filteredNewUsers, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+            // echo "newUserstUsers" . $jsonString . "\n";            
+
+            // 4. Concatenate the original array with the clean unique new items
+            $finalStorage = [...$users, ...$filteredNewUsers];
+
+
+            $jsonString = json_encode($finalStorage, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+            // echo "allUsers" . $jsonString . "\n";
+
+            // 5.
+            $allUsers = $finalStorage;
+            
+            $jsonString = json_encode($allUsers, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+
+            file_put_contents(
+                DATABASE_FILE,
+                $jsonString                
+            );
+
+            $responseData = [
+                "summary" => [
+                    "total_records" => count($newUsers),
+                    "successful_creations" => count($seenNewIds),
+                    "failed_records" => count($newUsers) - count($seenNewIds),
+                ],
+                "processed_records" => [
+                    ...$seenNew, 
+                    ...$duplicateUser
+                ]
+            ];
+
+            return $responseData;
+
+        } catch(Exception $e) {
+            throw New Exception(
+                $e->getMessage()
+            );
+        }
+        return false;
+        
+    }
+
+}
+
+-----------------------------
+-> UserModel.php
+
+<?php
+
+require_once ROOT_PATH . "/Model/Database.php";
+
+class UserModel extends Database
+{
+
+    public function getUsers(int $limit) : array {
+        return $this->selectUsers($limit);
+    }
+
+    public function storageUser(array $newUsers) : array {
+        return $this->insertUsers($newUsers);
+    }
+}
+
+-----------------------------
+-> database.json
+
+[
+    {
+        "user_id": 1,
+        "username": "Bob",
+        "user_email": "bob@gmail.com",
+        "user_status": 0
+    },
+    {
+        "user_id": 2,
+        "username": "John",
+        "user_email": "john@gmail.com",
+        "user_status": 1
+    },
+    {
+        "user_id": 3,
+        "username": "Mark",
+        "user_email": "mark@gmail.com",
+        "user_status": 1
+    },
+    {
+        "user_id": 4,
+        "username": "Ville",
+        "user_email": "ville@gmail.com",
+        "user_status": 0
+    },
+    {
+        "user_id": 5,
+        "username": "Mayke",
+        "user_email": "Mayke@gmail.com",
+        "user_status": 1
+    },
+    {
+        "user_id": 6,
+        "username": "Jully",
+        "user_email": "Jully@gmail.com",
+        "user_status": 0
+    },
+    {
+        "user_id": 7,
+        "username": "Poul",
+        "user_email": "Poul@gmail.com",
+        "user_status": 0
+    }
+]
+
+-----------------------------
+-> index.php
+
+<?php
+
+require __DIR__ . "/Config/Config.php";
+
+$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$uri = explode('/', $uri);
+
+// print_r($uri);
+// print_r($_SERVER);
+// exit;
+
+
+// localhost:8080/api/v1/user/list?limit=10
+// Parte analisada: /api/v1/user/list?limit=10
+
+if ((isset($uri[1]) && $uri[1] != 'api') || (isset($uri[2]) && $uri[2] != 'v1')) {
+    header("HTTP/1.1 404 Not Found");
+    exit();
+} else if (
+        (
+            isset($uri[3])
+            && ($uri[3]  != 'user')
+            && ($uri[3]  != 'users')                   
+        ) 
+        || !isset($uri[4])
+    ) {
+    header("HTTP/1.1 404 Not Found");
+    exit();
+}
+
+
+
+require ROOT_PATH . "/Controller/API/UserController.php";
+
+// print_r($uri);    
+// exit;
+
+$user = new UserController();
+
+$methodName = $uri[4] . 'Action';
+// print_r($uri); 
+// print_r($methodName);
+// exit;
+
+$user->{$methodName}();
+
+
+
+
+// --------------------------------
+// <!-- Start PHP Server -->
+// <!-- $ php -S localhost:8080 -->
+
+// <!-- Close PHP Server on Linux -->
+// <!-- $ pkill -9 php -->
+// --------------------------------
+
+-----------------------------
+
