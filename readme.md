@@ -4,8 +4,201 @@ Para deixar o seu portfólio no GitHub com nível de Engenheiro de Software Sên
 
 Aqui está o conteúdo pronto para você copiar e colar: -->
 
+### [Versão em português](#English-version)
+
 ---
 
+# 🚀 PHP Native User Management API
+
+A simplified RESTful API developed in pure PHP, utilizing the MVC (Model-View-Controller) architectural pattern and flat-file (JSON) storage to simulate a persistent database layer. The project handles user registrations individually or in bulk, enforcing strict rules against data duplication.
+
+---
+
+## 📂 File Structure
+
+The project layout follows a strict separation of concerns as detailed below:
+
+```text
+API/
+├── Config/
+│   └── Config.php           # Definition of global constants and system paths
+├── Controller/
+│   └── API/
+│       ├── BaseController.php # Base controller providing common HTTP utilities
+│       └── UserController.php # Core business controller for the User entity
+├── Model/
+│   ├── Database.php         # Direct JSON flat-file manipulation (Data Access Layer)
+│   └── UserModel.php        # Abstraction layer and user-specific business rules
+├── database.json            # Flat-file database for data persistence
+├── index.php                # Main router and centralized entry point (Front Controller)
+└── readme.md                # Project documentation
+
+```
+
+---
+
+## ⚡ How to Run the Project
+
+The API runs entirely on PHP's built-in development server, requiring no external Apache or Nginx configurations.
+
+1. Navigate to the project's root folder.
+2. Start the built-in server:
+
+```bash
+php -S localhost:8080
+
+```
+
+3. To terminate the server instance in Linux environments:
+
+```bash
+pkill -9 php
+
+```
+
+---
+
+## 🛣️ Available Endpoints
+
+### 1. List Users
+
+* **Route:** `GET http://localhost:8080/api/v1/user/list`
+* **Query Params:** `limit` (optional, sets the maximum number of records to retrieve).
+* **Success Response (200 OK):** ```json
+[
+{
+"user_id": 1,
+"username": "Bob",
+"user_email": "bob@gmail.com",
+"user_status": 0
+}
+]
+
+
+### 2. Bulk Store Users
+
+* **Route:** `POST http://localhost:8080/api/v1/users/storage` 
+* **Content-Type:** `application/json` 
+* **Partial/Total Success Response (207 Multi-Status):** Returns the individual processing status of each entry, detailing successful creations and validation failures due to duplication.
+* **Response Example:** 
+
+```json
+{
+  "summary": {
+    "total_records": 6,
+    "successful_creations": 0,
+    "failed_records": 6
+  },
+  "processed_records": [
+    {
+      "user_id": 5,
+      "username": "Mayke",
+      "user_email": "Mayke@gmail.com",
+      "user_status": 1,
+      "status": ["failed", "failed"],
+      "error_code": ["USER_ALREADY_EXISTS", "DUPLICATE_USER_ON_ENTRY"],
+      "message": ["The user with ID 5 is already registered", "Multiple users with ID 5 in the input list"]
+    }
+  ]
+}
+```
+
+---
+
+## 🛠️ Complete Methods and Functions Documentation
+
+Below is a detailed breakdown of all methods across the API ecosystem, categorized by their respective classes and files.
+
+### 🌐 Routing (`index.php`)
+
+This file serves as the application's **Front Controller**, intercepting all incoming HTTP requests and parsing their URIs.
+
+* **`explode('/', $uri)`**: Splits the URI string into identifiable segments, enabling the routing mechanism to validate API version prefixes (`api/v1`) and determine which resource is targeted.
+* **`parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)`**: Extracts strictly the clean URL path component, isolating it from any trailing query parameters during route evaluation.
+* **`$user->{$methodName}()`**: Dynamically executes controller actions based on the fourth URI segment (`$uri[4] . 'Action'`), instantly mapping the request to the correct method inside the controller.
+
+---
+
+### ⚙️ Global Configurations (`Config.php`)
+
+* **`define("ROOT_PATH", ...)`**: Defines the absolute root path constant of the project to eliminate relative path breaking issues when including files.
+* **`define("DATABASE_FILE", ...)`**: Centrally designates the absolute physical location of the `database.json` file.
+
+---
+
+### 🎮 `BaseController` Class (`BaseController.php`)
+
+An abstract class extended by all controllers, responsible for encapsulating boilerplate HTTP manipulation tasks.
+
+| Method | Type | Return | Description |
+| --- | --- | --- | --- |
+| `__call($name, $arguments)` | Magic / Public | `void` | Intercepts requests to non-existent or unimplemented controller methods, automatically replying with a `404 Not Found` HTTP header. |
+| `getStringParams()` | Protected | `array` | Parses the `$_SERVER['QUERY_STRING']` global variable, converting URL query arguments into a clean associative array via the native `parse_str()` function. |
+| `getBodyContent()` | Protected | `array` | Captures raw payload data from the HTTP request body (`php://input`). It executes the native `json_validate()` function to verify structural syntax before decoding and returning the array. |
+| `getContentTypeArray()` | Protected | `array` | Examines the request's `$_SERVER['CONTENT_TYPE']` header. Uses `explode` and `trim` operations to isolate the `mediaType` from the `boundary` delimiter (critical for form submissions). |
+| `sendOutput($data, $httpHeaders)` | Protected | `void` | Streamlines API payload delivery. Flushes Cookie headers for security (`header_remove('Set-Cookie')`), loops through and injects custom HTTP headers, and outputs (`echo`) the final data string. |
+
+---
+
+### 🕹️ `UserController` Class (`UserController.php`)
+
+Inherits from `BaseController` and exposes public endpoints interacting directly with the User domain.
+
+* **`listAction()`**:
+* **Objective:** Processes user list queries.
+* **Operation:** Ensures the incoming HTTP method is strictly a `GET`. Extracts the limit argument via `getStringParams()` and invokes the data model (`UserModel->getUsers($intLimit)`). On success, serializes the dataset into JSON using `json_encode()` and drops a `200 OK` header. On failure, catches the exception (`Error $e`) and triggers a `500 Internal Server Error`.
+
+
+* **`storageAction()`**:
+* **Objective:** Handles batch record insertion.
+* **Operation:** Limits execution strictly to `POST` requests. Captures and translates the incoming request payload using the inherited `getBodyContent()` method, passing the structural array into `UserModel->storageUser($bodyContent)`. The output is printed cleanly using `JSON_PRETTY_PRINT` and `JSON_UNESCAPED_UNICODE` paired with a `207 Multi-Status` HTTP code.
+
+
+
+---
+
+### 🗄️ `Database` Class (`Database.php`)
+
+The core infrastructural data-access layer dealing directly with the underlying flat-file storage system.
+
+* **`selectUsers(int $limit) : array`**:
+* Reads the flat-file system through `file_get_contents(DATABASE_FILE)` and converts records into a native PHP array via `json_decode(..., true)`.
+* Truncates the collection using `array_slice()` to return a subset bounded by index 0 up to the designated limit.
+
+
+* **`insertUsers(array $newUsers) : array`**:
+* Pulls the existing database state into memory.
+* Employs `array_column($users, 'user_id')` to build an optimized map of all registered IDs currently saved.
+* Runs an advanced `array_filter()` routine over the input batch. Within its closure, it leverages pointer references (`&$`) to populate tracking structures: `$seenNewIds`, `$seenNew`, and `$duplicateUser`.
+* **Validation A (Database Duplication):** Cross-checks via `in_array()` if a submitted ID matches a record already saved in the database. If a conflict occurs, it tags the entry with a `USER_ALREADY_EXISTS` error.
+* **Validation B (Payload Duplication):** Utilizes `count(array_keys($existingNewIds, $currentId)) > 1` to assert if an ID is listed multiple times within the same batch payload. If true, it flags the record as a `DUPLICATE_USER_ON_ENTRY`.
+* **Persistence Handling:** Normalizes indices using `array_values()`, merges compliant records with older entries using the array unpacking/spread operator (`[...$users, ...$filteredNewUsers]`), and commits data back to disk via `file_put_contents()`.
+* Returns an execution matrix outlining `total_records`, `successful_creations`, and `failed_records`.
+
+
+
+---
+
+### 👤 `UserModel` Class (`UserModel.php`)
+
+The core business domain entity. It extends the `Database` class, wrapping underlying storage logic into semantically clean queries.
+
+* **`getUsers(int $limit) : array`**: Encapsulates and exposes the internal infrastructural `selectUsers($limit)` query to external callers.
+* **`storageUser(array $newUsers) : array`**: Encapsulates and exposes the underlying verification and bulk writing routine `insertUsers($newUsers)`.
+
+---
+
+### 💡 Future Works
+
+The following optimization phases are planned for the next iterations:
+
+1. **Relational Database Migration:** Move away from `database.json` and introduce a proper relational database instance (such as SQLite for simplicity, or MySQL) powered by PHP Data Objects (PDO) to rule out write-concurrency vulnerabilities (preventing `file_put_contents()` race conditions if separate clients hit the `POST` endpoint simultaneously).
+2. **Dedicated Routing Mechanism:** Extract the parsing block out of `index.php` into a decoupled, object-oriented `Router` class to streamline route registration.
+
+---
+---
+### [English version](#Versão-em-português)
+---
 
 # 🚀 PHP Native User Management API
 
